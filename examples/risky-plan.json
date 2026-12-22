@@ -1,0 +1,195 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "variables": {
+    "admin_password": {
+      "value": "hunter2-example-only",
+      "sensitive": false
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "aws_security_group.ssh",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "ssh",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "ingress": [
+            {
+              "from_port": 22,
+              "to_port": 22,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "0.0.0.0/0"
+              ]
+            }
+          ],
+          "tags": {
+            "Environment": "prod"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_db_instance.legacy",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "legacy",
+      "change": {
+        "actions": [
+          "delete",
+          "create"
+        ],
+        "before": {
+          "storage_encrypted": true,
+          "publicly_accessible": false,
+          "backup_retention_period": 7,
+          "deletion_protection": true,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": {
+          "storage_encrypted": false,
+          "publicly_accessible": true,
+          "backup_retention_period": 0,
+          "deletion_protection": false,
+          "skip_final_snapshot": true,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {},
+        "replace_paths": [
+          [
+            "engine_version"
+          ]
+        ]
+      }
+    },
+    {
+      "address": "aws_iam_policy.admin",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "admin",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket.public_assets",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "public_assets",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "acl": "public-read",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_autoscaling_group.workers",
+      "mode": "managed",
+      "type": "aws_autoscaling_group",
+      "name": "workers",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "desired_capacity": 6,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": {
+          "desired_capacity": 0,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_kms_key.old",
+      "mode": "managed",
+      "type": "aws_kms_key",
+      "name": "old",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "deletion_window_in_days": 30,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "output_changes": {
+    "db_password": {
+      "actions": [
+        "create"
+      ],
+      "before": null,
+      "after": "hunter2-example-only",
+      "after_sensitive": false
+    }
+  },
+  "configuration": {
+    "provider_config": [
+      {
+        "name": "aws",
+        "expressions": {
+          "access_key": {
+            "constant_value": "AKIA-EXAMPLE-ONLY"
+          }
+        }
+      }
+    ]
+  }
+}

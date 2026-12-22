@@ -1,0 +1,22 @@
+# Example policy for terraform-plan-guard.
+fail_on = "high"
+required_tags = ["Environment", "Owner"]
+
+# Extra types treated as protected (delete/replace = critical), on top of
+# the built-in list.
+protected_types = ["aws_elasticache_replication_group"]
+
+[blast_radius]
+max_destructive = 5
+max_changed_ratio = 0.5
+min_resources_for_ratio = 10
+max_same_type_updates = 20
+
+# A waiver is an explicit, expiring exception. When it expires the finding
+# comes back and a waiver-expired finding is raised.
+[[waivers]]
+rule = "public-ingress"
+address = "aws_security_group.alb"
+reason = "Public ALB listener; WAF in front, reviewed in SEC-123"
+expires = 2027-06-30
+approved_by = "platform-team"

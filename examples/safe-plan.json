@@ -1,0 +1,180 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "variables": {
+    "db_password": {
+      "value": "redacted-in-real-plans",
+      "sensitive": true
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "aws_security_group.api",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "api",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "ingress": [
+            {
+              "from_port": 443,
+              "to_port": 443,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "10.0.0.0/16"
+              ]
+            }
+          ],
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": {
+          "ingress": [
+            {
+              "from_port": 443,
+              "to_port": 443,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "10.0.0.0/16"
+              ]
+            },
+            {
+              "from_port": 8080,
+              "to_port": 8080,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "10.0.1.0/24"
+              ]
+            }
+          ],
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_db_instance.main",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "main",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "storage_encrypted": true,
+          "publicly_accessible": false,
+          "backup_retention_period": 7,
+          "deletion_protection": true,
+          "skip_final_snapshot": false,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": {
+          "storage_encrypted": true,
+          "publicly_accessible": false,
+          "backup_retention_period": 14,
+          "deletion_protection": true,
+          "skip_final_snapshot": false,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket.assets",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "assets",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "acl": "private",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": {
+          "acl": "private",
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_ecs_service.api",
+      "mode": "managed",
+      "type": "aws_ecs_service",
+      "name": "api",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "desired_count": 3,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after": {
+          "desired_count": 4,
+          "tags": {
+            "Environment": "prod",
+            "Owner": "platform"
+          }
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "output_changes": {
+    "api_url": {
+      "actions": [
+        "update"
+      ],
+      "before": "https://old.example.internal",
+      "after": "https://api.example.internal",
+      "after_sensitive": false
+    }
+  },
+  "configuration": {
+    "provider_config": [
+      {
+        "name": "aws",
+        "expressions": {
+          "region": {
+            "constant_value": "us-east-1"
+          }
+        }
+      }
+    ]
+  }
+}
