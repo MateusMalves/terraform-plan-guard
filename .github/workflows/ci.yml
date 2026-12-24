@@ -50,3 +50,33 @@ jobs:
           docker build -t terraform-plan-guard .
           docker run --rm -v "$PWD/examples:/work:ro" \
             terraform-plan-guard check /work/safe-plan.json
+
+  integration:
+    name: Real Terraform integration (tf ${{ matrix.terraform-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        terraform-version: ["1.5.7", "1.9.8"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ matrix.terraform-version }}
+          terraform_wrapper: false
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Cache Terraform providers
+        uses: actions/cache@v4
+        with:
+          path: .tf-plugin-cache
+          key: tf-providers-${{ matrix.terraform-version }}
+      - name: Integration tests (offline plans, apply gate)
+        run: pytest tests/integration -q
+      - name: Demo (safe passes, risky blocked)
+        run: bash demo/run_demo.sh
