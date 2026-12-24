@@ -4,6 +4,19 @@ All notable changes to terraform-plan-guard. Versioning is semantic:
 breaking CLI/policy changes bump major, new rules/options bump minor,
 fixes bump patch.
 
+## 0.3.1 — 2026-12-24
+
+### Fixed
+- GitHub Actions example no longer claims "apply only on merge" while
+  containing no apply job. It is now explicitly the PR-validation half
+  (plan → guard → sticky comment + SARIF, never applies), and a new
+  `examples/github-actions-apply.yml` is the deploy half: on push to
+  `main` it regenerates the plan from the merged code, re-runs the
+  guard as a gate, and only then applies that exact plan file, behind
+  a protected `production` environment, a concurrency group, and a
+  separate apply role. Plan files are never passed between workflows
+  as artifacts (they can contain sensitive values).
+
 ## 0.3.0 — 2026-12-24
 
 ### Changed (behavior)

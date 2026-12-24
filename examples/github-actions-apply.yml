@@ -1,0 +1,80 @@
+# Example (2 of 2): deploy on merge.
+# Companion to examples/github-actions.yml (PR validation: plan ->
+# guard -> sticky comment + SARIF, never applies). Merging a PR pushes
+# to main and triggers this workflow, which:
+#   1. regenerates the plan from the merged code on main,
+#   2. runs terraform-plan-guard against that exact plan as a gate,
+#   3. only if the guard passes, applies that exact saved plan file
+#      (terraform apply tfplan) -- never a re-plan, never an unreviewed
+#      plan.
+#
+# The plan is regenerated here instead of passed from the PR workflow
+# as an artifact on purpose: plan files (binary and JSON) can contain
+# sensitive values in clear text and must not be published as broadly
+# accessible build artifacts. The guard re-check on main is what makes
+# the regenerated plan safe to apply: state may have drifted since the
+# PR, and this gate judges the plan that will actually execute.
+#
+# Setup in the infra repository:
+#   - Copy into .github/workflows/terraform-apply.yml.
+#   - Create a GitHub Environment named "production" (Settings ->
+#     Environments) with required reviewers for manual approval, and
+#     restrict its deployment branches to main. The apply job waits for
+#     that approval before it starts; PR review remains the plan review.
+#   - Use a separate, more privileged AWS role for apply than for the
+#     read-mostly PR plan role, assumable only from main / the
+#     production environment via OIDC.
+name: terraform-apply
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**"]
+
+# Never run two applies against the same state at once, and never
+# cancel an apply that is already running.
+concurrency:
+  group: terraform-apply-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # OIDC to AWS; no stored cloud keys
+
+jobs:
+  guard-and-apply:
+    runs-on: ubuntu-latest
+    environment: production   # manual approval + branch restriction
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/terraform-apply
+          aws-region: us-east-1
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Terraform plan (from merged main)
+        working-directory: infra
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > plan.json
+      - name: Install terraform-plan-guard
+        run: pipx install git+https://github.com/MateusMalves/terraform-plan-guard
+      # Gate: a blocking verdict (exit 1) or a broken gate (exit 2)
+      # fails this step, so the apply step below never runs.
+      - name: Guard the exact plan that will be applied
+        working-directory: infra
+        run: |
+          terraform-plan-guard check plan.json --policy policy.toml \
+            --format markdown --output guard.md
+          cat guard.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Apply the guarded plan
+        working-directory: infra
+        run: terraform apply -input=false tfplan
+      # plan.json can contain sensitive values; do not leave it around
+      # or upload it as an artifact. The guard report is redacted.
+      - name: Remove plan files
+        if: always()
+        working-directory: infra
+        run: rm -f plan.json tfplan

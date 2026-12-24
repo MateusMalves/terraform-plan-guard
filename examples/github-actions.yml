@@ -1,6 +1,17 @@
-# Example: plan -> guard -> PR comment + SARIF, apply only on merge.
-# Copy into .github/workflows/terraform.yml of an infra repository.
-name: terraform
+# Example (1 of 2): pull-request validation only.
+# On every PR touching infra/: terraform plan -> terraform-plan-guard
+# -> sticky PR comment + Step Summary + SARIF upload. This workflow
+# never applies anything.
+#
+# The deploy half is examples/github-actions-apply.yml: merging the PR
+# pushes to main, which triggers that workflow; it regenerates the plan
+# from the merged code, runs the guard again as a gate, and only then
+# applies that exact plan file. So the PR reviews the change, and no
+# plan is ever applied without passing the guard on main as well.
+#
+# Copy into .github/workflows/terraform-plan.yml of an infra repository,
+# together with github-actions-apply.yml as terraform-apply.yml.
+name: terraform-plan
 on:
   pull_request:
     paths: ["infra/**"]

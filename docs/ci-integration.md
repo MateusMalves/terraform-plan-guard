@@ -107,14 +107,27 @@ Notes:
   marker lets each run PATCH the previous comment instead of stacking
   a new one per push. It needs `pull-requests: write`. A reusable
   script version lives in `examples/sticky-pr-comment.sh`.
-- For `apply` on merge, run the same guard against the saved plan file
-  (`terraform apply tfplan`) rather than re-planning, so what was
-  reviewed is exactly what ships.
+- Apply on merge is a separate workflow,
+  [`examples/github-actions-apply.yml`](../examples/github-actions-apply.yml).
+  The PR workflow above only validates and comments; it never applies.
+  Merging pushes to `main` and triggers the apply workflow, which
+  regenerates the plan from the merged code, runs the guard again
+  against that exact plan, and only then runs `terraform apply tfplan`
+  on the guarded plan file. The plan is regenerated rather than passed
+  from the PR run as an artifact because plan files can contain
+  sensitive values; the second guard run is the gate for the plan that
+  actually executes, including any state drift since the PR. The apply
+  job sits behind a `production` GitHub Environment (required
+  reviewers, deployment branches restricted to `main`), runs under a
+  concurrency group so two applies never race the same state, and uses
+  a separate, more privileged OIDC role than the PR plan role.
 
 Copyable versions: [`examples/github-actions.yml`](../examples/github-actions.yml)
-and [`examples/gitlab-ci.yml`](../examples/gitlab-ci.yml) (GitLab: the
-guard job is a `needs` dependency of apply, so a blocking verdict
-prevents apply from starting). Locally, the same gate is one line:
+(PR validation) and
+[`examples/github-actions-apply.yml`](../examples/github-actions-apply.yml)
+(apply on merge), plus [`examples/gitlab-ci.yml`](../examples/gitlab-ci.yml)
+(GitLab: the guard job is a `needs` dependency of apply, so a blocking
+verdict prevents apply from starting). Locally, the same gate is one line:
 
 ```bash
 terraform show -json tfplan > plan.json

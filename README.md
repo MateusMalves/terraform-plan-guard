@@ -101,8 +101,10 @@ Policy is a small TOML file (`fail_on`, `required_tags`,
 [`examples/policy.toml`](examples/policy.toml) and
 [`docs/architecture.md`](docs/architecture.md). Complete integrations are in [`docs/ci-integration.md`](docs/ci-integration.md)
 and copyable examples under [`examples/`](examples/): GitHub Actions
-(plan → guard → sticky PR comment + Step Summary + SARIF upload),
-GitLab CI (guard job gates apply; plan JSON is generated inside the
+in two halves — PR validation (plan → guard → sticky PR comment +
+Step Summary + SARIF upload, never applies) and apply on merge
+(regenerate plan on `main` → guard again → apply that exact plan,
+behind a protected environment) — GitLab CI (guard job gates apply; plan JSON is generated inside the
 guard job and never published as an artifact — plans can contain
 sensitive values) and local use below. A reproducible
 safe-vs-risky demo lives in [`demo/`](demo/).
@@ -125,7 +127,7 @@ docker run --rm -v "$PWD:/work" terraform-plan-guard check /work/plan.json
 ```
 
 Releases follow semantic versioning; see [`CHANGELOG.md`](CHANGELOG.md)
-(current: 0.3.0).
+(current: 0.3.1).
 
 ## Development
 
