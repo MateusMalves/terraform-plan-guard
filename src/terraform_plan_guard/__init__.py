@@ -1,6 +1,6 @@
 """terraform-plan-guard: policy gate for Terraform plans, before apply."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .engine import evaluate
 from .models import Finding, Plan, Report, Severity

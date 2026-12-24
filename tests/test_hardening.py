@@ -150,9 +150,41 @@ def test_unknown_security_value_is_not_treated_as_safe():
     )
     found = findings_for(report, "unknown-security-value")
     assert {f.path for f in found} == {"publicly_accessible", "storage_encrypted"}
-    assert all(f.severity is Severity.MEDIUM for f in found)
+    assert all(f.severity is Severity.HIGH for f in found)
+    assert report.blocking == found  # blocks at default fail_on=high
     # unknown encryption must not also claim "absent/default" or "disabled"
     assert findings_for(report, "encryption-disabled") == []
+
+
+def _unknown_change():
+    return [
+        change(
+            "aws_db_instance.main",
+            "aws_db_instance",
+            ["create"],
+            after={"tags": TAGS},
+            after_unknown={"publicly_accessible": True},
+        )
+    ]
+
+
+def test_unknown_security_value_blocks_cli_by_default(tmp_path):
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(plan_json(_unknown_change()))
+    assert main(["check", str(plan_file)]) == 1
+
+
+def test_unknown_security_value_configurable_via_policy():
+    downgraded = run(
+        _unknown_change(),
+        Policy(severity_overrides={"unknown-security-value": Severity.MEDIUM}),
+    )
+    found = findings_for(downgraded, "unknown-security-value")
+    assert [f.severity for f in found] == [Severity.MEDIUM]
+    assert downgraded.blocking == []  # reported, does not block
+    raised_gate = run(_unknown_change(), Policy(fail_on=Severity.CRITICAL))
+    assert findings_for(raised_gate, "unknown-security-value")
+    assert raised_gate.blocking == []
 
 
 def test_invalid_plan_and_policy_exit_2(tmp_path, capsys):

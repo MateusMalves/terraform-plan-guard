@@ -731,8 +731,10 @@ _SECURITY_ATTRS: dict[str, tuple[str, ...]] = {
     "unknown-security-value",
     "Security-relevant attribute unknown at plan time",
     "after_unknown marks the attribute as computed, so the guard cannot "
-    "prove it safe. Medium visibility finding — unknown is never "
-    "treated as safe, and never guessed at either.",
+    "prove it safe. High by default, so it blocks at the default "
+    "fail_on=high gate: unknown is never treated as safe, and never "
+    "guessed at either. Downgrade via severity_overrides if your "
+    "pipeline reviews unknowns another way.",
 )
 def unknown_security_value(plan: Plan, policy: Policy) -> Iterable[Finding]:
     for change in _upserts(plan):
@@ -744,7 +746,7 @@ def unknown_security_value(plan: Plan, policy: Policy) -> Iterable[Finding]:
             if change.unknown_attr(attr):
                 yield Finding(
                     "unknown-security-value",
-                    Severity.MEDIUM,
+                    Severity.HIGH,
                     change.address,
                     f"{attr} is unknown at plan time (after_unknown); "
                     "the guard cannot prove it safe",

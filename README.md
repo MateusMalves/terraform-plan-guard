@@ -29,7 +29,7 @@ sensitive attributes are redacted and findings carry no raw values.
 | `capacity-collapse` | ASG `desired_capacity` / ECS `desired_count` dropping to 0 (high) or by ≥ 50% in one apply (medium). |
 | `plaintext-secret` | Outputs/variables named like a secret but not marked `sensitive`, literal secret-looking attributes, static provider credentials hard-coded in the configuration. |
 | `blast-radius` | Too many destroys/replacements at once, a large share of the stack changing, or a mass update of one type — the signature of a provider/module bump or a shared-variable flip. |
-| `unknown-security-value` | Security-relevant attribute is `after_unknown` at plan time (computed), so safety cannot be proved. Medium visibility finding — unknown is never treated as safe. |
+| `unknown-security-value` | Security-relevant attribute is `after_unknown` at plan time (computed), so safety cannot be proved. High by default, so it blocks at the default `fail_on = high` gate — unknown is never treated as safe. Downgrade with a `severity_overrides` entry if your pipeline reviews unknowns another way. |
 | `waiver-expired` | A waiver past its expiry date: the suppressed finding comes back and the stale exception is flagged. |
 
 Rules only fire on resources the plan actually changes — no-ops and data
@@ -83,8 +83,17 @@ Exit codes are the CI contract:
 Severities, lowest to highest: `info` < `low` < `medium` < `high` <
 `critical`. `fail_on` (default `high`) sets the blocking threshold, so
 medium/low findings are reported without failing CI unless you lower
-it. Example: `--fail-on medium` also blocks on unknown security values
-and capacity halving; `--fail-on critical` blocks only on the worst.
+it. Note `unknown-security-value` is high by default: a plan whose
+security attributes are computed (`after_unknown`) fails the default
+gate until the values are known at plan time, waived with expiry, or
+explicitly downgraded in policy:
+
+```toml
+[severity_overrides]
+unknown-security-value = "medium"   # report unknowns, do not block
+```
+
+`--fail-on critical` likewise reports unknowns without blocking.
 
 Policy is a small TOML file (`fail_on`, `required_tags`,
 `protected_types`, `disabled_rules`, `severity_overrides`,
@@ -92,8 +101,10 @@ Policy is a small TOML file (`fail_on`, `required_tags`,
 [`examples/policy.toml`](examples/policy.toml) and
 [`docs/architecture.md`](docs/architecture.md). Complete integrations are in [`docs/ci-integration.md`](docs/ci-integration.md)
 and copyable examples under [`examples/`](examples/): GitHub Actions
-(plan → guard → PR comment + Step Summary + SARIF upload), GitLab CI
-(guard job gates the apply job) and local use below. A reproducible
+(plan → guard → sticky PR comment + Step Summary + SARIF upload),
+GitLab CI (guard job gates apply; plan JSON is generated inside the
+guard job and never published as an artifact — plans can contain
+sensitive values) and local use below. A reproducible
 safe-vs-risky demo lives in [`demo/`](demo/).
 
 Try it without Terraform:
@@ -114,7 +125,7 @@ docker run --rm -v "$PWD:/work" terraform-plan-guard check /work/plan.json
 ```
 
 Releases follow semantic versioning; see [`CHANGELOG.md`](CHANGELOG.md)
-(current: 0.2.0).
+(current: 0.3.0).
 
 ## Development
 

@@ -29,6 +29,7 @@ resource "aws_security_group" "app" {
 }
 resource "aws_s3_bucket" "data" {
   bucket = "tpg-safe-example-bucket"
+  acl    = "private" # explicit, so the value is known at plan time
   tags   = { Environment = "prod", Owner = "platform" }
 }
 resource "aws_s3_bucket_public_access_block" "data" {

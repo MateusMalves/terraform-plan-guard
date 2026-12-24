@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "terraform-plan-guard"
-version = "0.2.0"
+version = "0.3.0"
 description = "Policy gate for Terraform plans: destructive changes, public exposure, IAM wildcards, blast radius and expiring waivers, evaluated from `terraform show -json` before apply"
 readme = "README.md"
 requires-python = ">=3.11"

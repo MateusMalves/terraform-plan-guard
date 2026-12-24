@@ -42,13 +42,30 @@ jobs:
           terraform-plan-guard check plan.json --policy policy.toml \
             --format markdown --output guard.md
           cat guard.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Comment the report on the PR
+      # Sticky comment: update the previous guard comment (found via a
+      # hidden marker) instead of stacking a new one on every push.
+      # Needs pull-requests: write (declared above). Reusable version:
+      # examples/sticky-pr-comment.sh in terraform-plan-guard.
+      - name: Comment the report on the PR (sticky)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh pr comment "${{ github.event.pull_request.number }}" \
-            --body-file infra/guard.md
+          marker='<!-- terraform-plan-guard -->'
+          { echo "$marker"; cat infra/guard.md; } > /tmp/guard-comment.md
+          existing_id="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --paginate \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)"
+          if [ -n "$existing_id" ]; then
+            gh api --method PATCH \
+              "repos/${GITHUB_REPOSITORY}/issues/comments/${existing_id}" \
+              -F "body=@/tmp/guard-comment.md" >/dev/null
+          else
+            gh api --method POST \
+              "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              -F "body=@/tmp/guard-comment.md" >/dev/null
+          fi
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:

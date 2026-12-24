@@ -4,6 +4,25 @@ All notable changes to terraform-plan-guard. Versioning is semantic:
 breaking CLI/policy changes bump major, new rules/options bump minor,
 fixes bump patch.
 
+## 0.3.0 — 2026-12-24
+
+### Changed (behavior)
+- **`unknown-security-value` is now high severity by default** (was
+  medium), so a plan with computed security attributes blocks at the
+  default `fail_on = high` gate — unknown is not safe. Still fully
+  configurable: downgrade via `severity_overrides` or raise `fail_on`.
+  The safe demo/integration Terraform now sets the S3 `acl` explicitly
+  so its value is known at plan time.
+- GitLab CI example no longer publishes `plan.json` (or the plan) as a
+  broadly accessible artifact: only the binary `tfplan` passes between
+  jobs, with restricted access and 1-hour expiry; `plan.json` is
+  generated and deleted inside the guard job. Plans can contain
+  sensitive values.
+- GitHub Actions example posts a **sticky** PR comment (hidden marker,
+  PATCH the previous comment) instead of a new comment per push.
+  Reusable script: `examples/sticky-pr-comment.sh`, tested with a fake
+  `gh`.
+
 ## 0.2.0 — 2026-12-24
 
 ### Fixed
