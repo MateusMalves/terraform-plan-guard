@@ -55,6 +55,10 @@ class Waiver:
         )
 
     def is_expired(self, today: _dt.date) -> bool:
+        """Expiry is inclusive: the waiver is valid through the whole
+        expiry date (local date of the machine running the guard) and
+        stops suppressing from the next day.  ``today`` is injectable
+        via ``--today`` for audits/tests across timezones."""
         return today > self.expires
 
 

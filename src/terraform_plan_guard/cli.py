@@ -80,9 +80,12 @@ def main(argv: list[str] | None = None) -> int:
         try:
             raw = Path(args.plan).read_text(encoding="utf-8")
         except OSError as exc:
-            print(f"terraform-plan-guard: cannot read plan: {exc}", file=sys.stderr)
+            print(
+                f"terraform-plan-guard: cannot read plan file {args.plan}: {exc}",
+                file=sys.stderr,
+            )
             return 2
-        source_name = Path(args.plan).name
+        source_name = args.plan
 
     try:
         plan = parse_plan(raw, source_name=source_name)

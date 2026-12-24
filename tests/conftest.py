@@ -33,7 +33,7 @@ def plan_json(changes, **top_level):
         "resource_changes": changes,
         "output_changes": {},
         "variables": {},
-        "configuration": {"provider_config": []},
+        "configuration": {"provider_config": {}},
     }
     document.update(top_level)
     return json.dumps(document)

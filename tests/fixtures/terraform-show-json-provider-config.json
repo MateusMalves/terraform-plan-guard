@@ -1,0 +1,32 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "variables": {},
+  "planned_values": {"root_module": {"resources": []}},
+  "resource_changes": [],
+  "output_changes": {},
+  "configuration": {
+    "provider_config": {
+      "aws": {
+        "name": "aws",
+        "full_name": "registry.terraform.io/hashicorp/aws",
+        "version_constraint": "~> 5.0",
+        "expressions": {
+          "region": {"constant_value": "us-east-1"},
+          "access_key": {"constant_value": "AKIA-EXAMPLE-STATIC"},
+          "secret_key": {"constant_value": "example-secret-value"}
+        }
+      },
+      "aws.west": {
+        "name": "aws",
+        "alias": "west",
+        "full_name": "registry.terraform.io/hashicorp/aws",
+        "expressions": {
+          "region": {"constant_value": "us-west-2"},
+          "assume_role": [{"expressions": {"role_arn": {"constant_value": "arn:aws:iam::123456789012:role/x"}}}]
+        }
+      }
+    },
+    "root_module": {"resources": []}
+  }
+}

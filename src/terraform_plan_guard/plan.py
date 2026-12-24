@@ -63,12 +63,9 @@ def parse_plan(raw: str, source_name: str = "plan.json") -> Plan:
     if not isinstance(variables, dict):
         raise PlanError(f"{source_name}: variables must be an object")
 
-    configuration = document.get("configuration") or {}
-    provider_configs: list[dict[str, Any]] = []
-    if isinstance(configuration, dict):
-        raw_providers = configuration.get("provider_config") or []
-        if isinstance(raw_providers, list):
-            provider_configs = [p for p in raw_providers if isinstance(p, dict)]
+    provider_configs = _parse_provider_configs(
+        document.get("configuration"), source_name
+    )
 
     return Plan(
         terraform_version=str(document.get("terraform_version", "unknown")),
@@ -112,3 +109,56 @@ def _parse_change(item: Any, source_name: str) -> ResourceChange:
         after_sensitive=change.get("after_sensitive"),
         replace_paths=replace_paths if isinstance(replace_paths, list) else [],
     )
+
+
+def _parse_provider_configs(
+    configuration: Any, source_name: str
+) -> list[dict[str, Any]]:
+    """Normalise ``configuration.provider_config`` to a list of dicts.
+
+    The official ``terraform show -json`` format is an *object/map* keyed
+    by provider name (``"aws"``, ``"aws.west"`` for aliases), each value
+    carrying ``name``/``full_name``/``expressions``.  A list shape is
+    accepted for backward compatibility with hand-written fixtures.
+    Absent/empty is fine; anything malformed raises PlanError instead of
+    silently disabling the static-credential rule (no false success).
+    """
+    if configuration is None:
+        return []
+    if not isinstance(configuration, dict):
+        raise PlanError(
+            f"{source_name}: configuration must be an object, "
+            f"got {type(configuration).__name__}"
+        )
+    raw = configuration.get("provider_config")
+    if raw is None:
+        return []
+    entries: list[tuple[str, Any]]
+    if isinstance(raw, dict):
+        entries = list(raw.items())
+    elif isinstance(raw, list):
+        entries = [(str(i), item) for i, item in enumerate(raw)]
+    else:
+        raise PlanError(
+            f"{source_name}: configuration.provider_config must be an "
+            f"object keyed by provider name, got {type(raw).__name__}"
+        )
+    configs: list[dict[str, Any]] = []
+    for key, item in entries:
+        if not isinstance(item, dict):
+            raise PlanError(
+                f"{source_name}: configuration.provider_config[{key!r}] "
+                "must be an object"
+            )
+        config = dict(item)
+        # Official entries carry "name"; fall back to the map key so the
+        # finding address stays meaningful for aliases ("aws.west").
+        config.setdefault("name", key)
+        expressions = config.get("expressions")
+        if expressions is not None and not isinstance(expressions, dict):
+            raise PlanError(
+                f"{source_name}: configuration.provider_config[{key!r}]"
+                ".expressions must be an object"
+            )
+        configs.append(config)
+    return configs

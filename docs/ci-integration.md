@@ -54,6 +54,14 @@ jobs:
             --policy policy.toml --format markdown --output guard.md
           cat guard.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Comment the report on the PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --body-file infra/guard.md
+
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
@@ -78,3 +86,13 @@ Notes:
 - For `apply` on merge, run the same guard against the saved plan file
   (`terraform apply tfplan`) rather than re-planning, so what was
   reviewed is exactly what ships.
+
+Copyable versions: [`examples/github-actions.yml`](../examples/github-actions.yml)
+and [`examples/gitlab-ci.yml`](../examples/gitlab-ci.yml) (GitLab: the
+guard job is a `needs` dependency of apply, so a blocking verdict
+prevents apply from starting). Locally, the same gate is one line:
+
+```bash
+terraform show -json tfplan > plan.json
+terraform-plan-guard check plan.json --policy policy.toml && terraform apply tfplan
+```

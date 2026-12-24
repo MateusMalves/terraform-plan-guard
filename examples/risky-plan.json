@@ -181,8 +181,8 @@
     }
   },
   "configuration": {
-    "provider_config": [
-      {
+    "provider_config": {
+      "aws": {
         "name": "aws",
         "expressions": {
           "access_key": {
@@ -190,6 +190,6 @@
           }
         }
       }
-    ]
+    }
   }
 }

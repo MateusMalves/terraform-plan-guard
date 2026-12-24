@@ -257,6 +257,21 @@ def public_exposure(plan: Plan, policy: Policy) -> Iterable[Finding]:
                     "S3 public access block disabled: " + ", ".join(disabled),
                     remediation="Enable all four public-access-block settings.",
                 )
+        elif change.type == "aws_s3_bucket_policy":
+            for _attr, document in _policy_documents(change):
+                for statement in _statements(document):
+                    if str(statement.get("Effect", "Allow")).lower() != "allow":
+                        continue
+                    if "*" in _principal_values(statement.get("Principal")):
+                        yield Finding(
+                            "public-exposure",
+                            Severity.CRITICAL,
+                            change.address,
+                            'bucket policy allows Principal "*" (public)',
+                            path="policy",
+                            remediation="Name the exact principals or use "
+                            "aws:PrincipalOrgID / SourceArn conditions.",
+                        )
         elif change.type == "aws_eks_cluster":
             for vpc in after.get("vpc_config") or []:
                 if not isinstance(vpc, dict):
@@ -301,6 +316,23 @@ _ENCRYPTION_ATTRS: dict[str, tuple[str, ...]] = {
 def encryption_disabled(plan: Plan, policy: Policy) -> Iterable[Finding]:
     for change in _upserts(plan):
         for attr in _ENCRYPTION_ATTRS.get(change.type, ()):
+            if (
+                change.is_create
+                and attr not in (change.after or {})
+                and not change.unknown_attr(attr)
+            ):
+                # Absent is not explicit false: the provider default
+                # decides, so this is a visibility note, not a block.
+                yield Finding(
+                    "encryption-disabled",
+                    Severity.LOW,
+                    change.address,
+                    f"{attr} is not set in the plan; the provider "
+                    "default decides encryption at rest",
+                    path=attr,
+                    remediation=f"Set {attr} = true explicitly so the "
+                    "plan itself proves encryption.",
+                )
             if change.after_attr(attr) is False:
                 regression = change.before_attr(attr) is True
                 yield Finding(
@@ -398,6 +430,24 @@ def _as_list(value: Any) -> list[str]:
     return []
 
 
+def _statements(document: dict[str, Any]) -> list[dict[str, Any]]:
+    statements = document.get("Statement") or []
+    if isinstance(statements, dict):
+        statements = [statements]
+    return [s for s in statements if isinstance(s, dict)]
+
+
+def _principal_values(principal: Any) -> list[str]:
+    if isinstance(principal, str):
+        return [principal]
+    if isinstance(principal, dict):
+        values: list[str] = []
+        for value in principal.values():
+            values.extend(_as_list(value))
+        return values
+    return []
+
+
 @rule(
     "iam-wildcard",
     "Wildcard IAM permissions",
@@ -407,13 +457,28 @@ def _as_list(value: Any) -> list[str]:
 )
 def iam_wildcard(plan: Plan, policy: Policy) -> Iterable[Finding]:
     for change in _upserts(plan):
+        if change.type in {
+            "aws_iam_role_policy_attachment",
+            "aws_iam_user_policy_attachment",
+            "aws_iam_group_policy_attachment",
+            "aws_iam_policy_attachment",
+        }:
+            arn = str(change.after_attr("policy_arn") or "")
+            if arn.endswith(":policy/AdministratorAccess") or arn.endswith(
+                ":policy/IAMFullAccess"
+            ):
+                yield Finding(
+                    "iam-wildcard",
+                    Severity.CRITICAL,
+                    change.address,
+                    f"attaches AWS managed policy {arn.rsplit('/', 1)[-1]} "
+                    "(full administrative access)",
+                    path="policy_arn",
+                    remediation="Attach a scoped policy instead of "
+                    "AdministratorAccess/IAMFullAccess.",
+                )
         for attr, document in _policy_documents(change):
-            statements = document.get("Statement") or []
-            if isinstance(statements, dict):
-                statements = [statements]
-            for statement in statements:
-                if not isinstance(statement, dict):
-                    continue
+            for statement in _statements(document):
                 if str(statement.get("Effect", "Allow")).lower() != "allow":
                     continue
                 actions = _as_list(statement.get("Action"))
@@ -433,14 +498,7 @@ def iam_wildcard(plan: Plan, policy: Policy) -> Iterable[Finding]:
                         "workload actually uses (access-analyzer policy "
                         "generation helps).",
                     )
-                principal = statement.get("Principal")
-                principals: list[str] = []
-                if isinstance(principal, str):
-                    principals = [principal]
-                elif isinstance(principal, dict):
-                    for value in principal.values():
-                        principals.extend(_as_list(value))
-                if "*" in principals:
+                if "*" in _principal_values(statement.get("Principal")):
                     yield Finding(
                         "iam-wildcard",
                         Severity.CRITICAL,
@@ -532,6 +590,8 @@ def capacity_collapse(plan: Plan, policy: Policy) -> Iterable[Finding]:
         if attr is None:
             continue
         before, after = change.before_attr(attr), change.after_attr(attr)
+        if isinstance(before, bool) or isinstance(after, bool):
+            continue
         if not isinstance(before, int) or not isinstance(after, int):
             continue
         if before <= 0 or after >= before:
@@ -539,7 +599,9 @@ def capacity_collapse(plan: Plan, policy: Policy) -> Iterable[Finding]:
         if after == 0:
             severity, wording = Severity.HIGH, "drops to 0"
         elif after * 2 <= before:
-            severity, wording = Severity.MEDIUM, f"drops {before} -> {after} (>=50%)"
+            pct = round((before - after) / before * 100)
+            severity = Severity.MEDIUM
+            wording = f"drops {before} -> {after} (-{pct}%)"
         else:
             continue
         yield Finding(
@@ -626,6 +688,70 @@ def plaintext_secret(plan: Plan, policy: Policy) -> Iterable[Finding]:
                     evidence="(value redacted)",
                     remediation="Source it from a secrets manager / write-only "
                     "attribute and mark the variable sensitive.",
+                )
+
+
+# ---------------------------------------------------------------------------
+# Unknown values are not safe values
+# ---------------------------------------------------------------------------
+
+_SECURITY_ATTRS: dict[str, tuple[str, ...]] = {
+    "aws_db_instance": (
+        "publicly_accessible",
+        "storage_encrypted",
+        "deletion_protection",
+        "backup_retention_period",
+    ),
+    "aws_rds_cluster": (
+        "storage_encrypted",
+        "deletion_protection",
+        "backup_retention_period",
+    ),
+    "aws_rds_cluster_instance": ("publicly_accessible",),
+    "aws_s3_bucket": ("acl",),
+    "aws_s3_bucket_public_access_block": (
+        "block_public_acls",
+        "block_public_policy",
+        "ignore_public_acls",
+        "restrict_public_buckets",
+    ),
+    "aws_security_group": ("ingress",),
+    "aws_security_group_rule": ("cidr_blocks", "ipv6_cidr_blocks"),
+    "aws_vpc_security_group_ingress_rule": ("cidr_ipv4", "cidr_ipv6"),
+    "aws_iam_policy": ("policy",),
+    "aws_iam_role": ("assume_role_policy", "inline_policy"),
+    "aws_s3_bucket_policy": ("policy",),
+    "aws_eks_cluster": ("vpc_config",),
+    "aws_autoscaling_group": ("desired_capacity",),
+    "aws_ecs_service": ("desired_count",),
+}
+
+
+@rule(
+    "unknown-security-value",
+    "Security-relevant attribute unknown at plan time",
+    "after_unknown marks the attribute as computed, so the guard cannot "
+    "prove it safe. Medium visibility finding — unknown is never "
+    "treated as safe, and never guessed at either.",
+)
+def unknown_security_value(plan: Plan, policy: Policy) -> Iterable[Finding]:
+    for change in _upserts(plan):
+        attrs = list(_SECURITY_ATTRS.get(change.type, ()))
+        for attr in _ENCRYPTION_ATTRS.get(change.type, ()):
+            if attr not in attrs:
+                attrs.append(attr)
+        for attr in attrs:
+            if change.unknown_attr(attr):
+                yield Finding(
+                    "unknown-security-value",
+                    Severity.MEDIUM,
+                    change.address,
+                    f"{attr} is unknown at plan time (after_unknown); "
+                    "the guard cannot prove it safe",
+                    path=attr,
+                    remediation="Make the value known at plan time "
+                    "(literal/variable) or review the applied result "
+                    "right after apply.",
                 )
 
 

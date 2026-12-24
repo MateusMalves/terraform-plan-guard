@@ -1,0 +1,419 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "terraform-plan-guard",
+          "version": "0.2.0",
+          "informationUri": "https://github.com/MateusMalves/terraform-plan-guard",
+          "rules": [
+            {
+              "id": "backup-and-deletion-protection",
+              "name": "backup-and-deletion-protection",
+              "shortDescription": {
+                "text": "Backups or deletion protection weakened"
+              },
+              "fullDescription": {
+                "text": "RDS backup_retention_period = 0, deletion_protection = false, or skip_final_snapshot = true on a database."
+              }
+            },
+            {
+              "id": "encryption-disabled",
+              "name": "encryption-disabled",
+              "shortDescription": {
+                "text": "Encryption at rest disabled"
+              },
+              "fullDescription": {
+                "text": "Explicit false on the encryption attribute of RDS/EBS/EFS/ElastiCache/Redshift/DocDB/Neptune. Turning encryption off (true -> false) is critical; creating unencrypted is high."
+              }
+            },
+            {
+              "id": "iam-wildcard",
+              "name": "iam-wildcard",
+              "shortDescription": {
+                "text": "Wildcard IAM permissions"
+              },
+              "fullDescription": {
+                "text": "Allow statements with Action \"*\" or \"service:*\" on Resource \"*\", and trust policies whose Principal is \"*\". Deny statements and scoped resources are not flagged."
+              }
+            },
+            {
+              "id": "plaintext-secret",
+              "name": "plaintext-secret",
+              "shortDescription": {
+                "text": "Secret-looking value in plain text"
+              },
+              "fullDescription": {
+                "text": "Outputs/variables named like a secret that are not marked sensitive, literal secret-looking resource attributes, and static provider credentials in the configuration. Values are never printed."
+              }
+            },
+            {
+              "id": "public-exposure",
+              "name": "public-exposure",
+              "shortDescription": {
+                "text": "Publicly accessible data/service endpoint"
+              },
+              "fullDescription": {
+                "text": "RDS publicly_accessible, public S3 ACLs, disabled S3 public-access blocks, and EKS public API endpoints open to 0.0.0.0/0."
+              }
+            },
+            {
+              "id": "public-ingress",
+              "name": "public-ingress",
+              "shortDescription": {
+                "text": "Security group open to the internet"
+              },
+              "fullDescription": {
+                "text": "Ingress from 0.0.0.0/0 or ::/0. Critical when the port range covers SSH/RDP/database/cache ports, high otherwise (public 80/443 should be waived explicitly per resource so the exception stays visible)."
+              }
+            },
+            {
+              "id": "unknown-security-value",
+              "name": "unknown-security-value",
+              "shortDescription": {
+                "text": "Security-relevant attribute unknown at plan time"
+              },
+              "fullDescription": {
+                "text": "after_unknown marks the attribute as computed, so the guard cannot prove it safe. Medium visibility finding — unknown is never treated as safe, and never guessed at either."
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "public-exposure",
+          "level": "error",
+          "message": {
+            "text": "aws_db_instance.main: database is publicly_accessible Fix: Set publicly_accessible = false and reach the database from inside the VPC."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_db_instance.main",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "be4dfd32d1a71c04"
+          },
+          "properties": {
+            "severity": "critical",
+            "address": "aws_db_instance.main",
+            "path": ""
+          }
+        },
+        {
+          "ruleId": "iam-wildcard",
+          "level": "error",
+          "message": {
+            "text": "aws_iam_policy.admin: policy allows * on Resource \"*\" Fix: Scope actions and resources to what the workload actually uses (access-analyzer policy generation helps)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_iam_policy.admin",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "1a0ee82c3d4ec776"
+          },
+          "properties": {
+            "severity": "critical",
+            "address": "aws_iam_policy.admin",
+            "path": "policy"
+          }
+        },
+        {
+          "ruleId": "public-ingress",
+          "level": "error",
+          "message": {
+            "text": "aws_security_group.ssh: ingress 22-22/tcp open to 0.0.0.0/0 exposes 22 (SSH) Fix: Restrict the CIDR to a bastion/VPN range or use SSM Session Manager / a private endpoint."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_security_group.ssh",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "d654a0825ea3431d"
+          },
+          "properties": {
+            "severity": "critical",
+            "address": "aws_security_group.ssh",
+            "path": ""
+          }
+        },
+        {
+          "ruleId": "backup-and-deletion-protection",
+          "level": "error",
+          "message": {
+            "text": "aws_db_instance.main: backup_retention_period is 0 (automated backups disabled) Fix: Set a retention period that matches the RPO."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_db_instance.main",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "ad8b81fe78048475"
+          },
+          "properties": {
+            "severity": "high",
+            "address": "aws_db_instance.main",
+            "path": "backup_retention_period"
+          }
+        },
+        {
+          "ruleId": "encryption-disabled",
+          "level": "error",
+          "message": {
+            "text": "aws_db_instance.main: storage_encrypted is false Fix: Set storage_encrypted = true (note: enabling it on an existing resource may force replacement — plan for it)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_db_instance.main",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "d23dd0b5d3b86c45"
+          },
+          "properties": {
+            "severity": "high",
+            "address": "aws_db_instance.main",
+            "path": "storage_encrypted"
+          }
+        },
+        {
+          "ruleId": "public-exposure",
+          "level": "error",
+          "message": {
+            "text": "aws_s3_bucket_public_access_block.public: S3 public access block disabled: block_public_acls, block_public_policy, ignore_public_acls, restrict_public_buckets Fix: Enable all four public-access-block settings."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_s3_bucket_public_access_block.public",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "90ff0fd7ba90ae75"
+          },
+          "properties": {
+            "severity": "high",
+            "address": "aws_s3_bucket_public_access_block.public",
+            "path": ""
+          }
+        },
+        {
+          "ruleId": "backup-and-deletion-protection",
+          "level": "warning",
+          "message": {
+            "text": "aws_db_instance.main: deletion_protection is false Fix: Enable deletion_protection outside ephemeral environments."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_db_instance.main",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "4a3b1e34d9da6b9e"
+          },
+          "properties": {
+            "severity": "medium",
+            "address": "aws_db_instance.main",
+            "path": "deletion_protection"
+          }
+        },
+        {
+          "ruleId": "backup-and-deletion-protection",
+          "level": "warning",
+          "message": {
+            "text": "aws_db_instance.main: skip_final_snapshot is true (destroy leaves no final snapshot) Fix: Set skip_final_snapshot = false for anything holding real data."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_db_instance.main",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "5a70882520a44d3b"
+          },
+          "properties": {
+            "severity": "medium",
+            "address": "aws_db_instance.main",
+            "path": "skip_final_snapshot"
+          }
+        },
+        {
+          "ruleId": "unknown-security-value",
+          "level": "warning",
+          "message": {
+            "text": "aws_s3_bucket.public: acl is unknown at plan time (after_unknown); the guard cannot prove it safe Fix: Make the value known at plan time (literal/variable) or review the applied result right after apply."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "aws_s3_bucket.public",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "8bd9d94d810961cb"
+          },
+          "properties": {
+            "severity": "medium",
+            "address": "aws_s3_bucket.public",
+            "path": "acl"
+          }
+        },
+        {
+          "ruleId": "plaintext-secret",
+          "level": "warning",
+          "message": {
+            "text": "var.aws_access_key: variable name looks like a secret but is not marked sensitive Fix: Declare the variable with sensitive = true."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "var.aws_access_key",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "a9ce486422cf25e2"
+          },
+          "properties": {
+            "severity": "medium",
+            "address": "var.aws_access_key",
+            "path": ""
+          }
+        },
+        {
+          "ruleId": "plaintext-secret",
+          "level": "warning",
+          "message": {
+            "text": "var.aws_secret_key: variable name looks like a secret but is not marked sensitive Fix: Declare the variable with sensitive = true."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "demo/plans/risky-plan.json"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "var.aws_secret_key",
+                  "kind": "resource"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "terraformPlanGuard/v1": "dd19d9a24090e4fb"
+          },
+          "properties": {
+            "severity": "medium",
+            "address": "var.aws_secret_key",
+            "path": ""
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+# Example: plan -> guard -> PR comment + SARIF, apply only on merge.
+# Copy into .github/workflows/terraform.yml of an infra repository.
+name: terraform
+on:
+  pull_request:
+    paths: ["infra/**"]
+
+permissions:
+  contents: read
+  pull-requests: write      # PR comment
+  security-events: write    # SARIF upload
+  id-token: write           # OIDC to AWS
+
+jobs:
+  plan-and-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/terraform-plan
+          aws-region: us-east-1
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Terraform plan
+        working-directory: infra
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > plan.json
+      - name: Install terraform-plan-guard
+        run: pipx install git+https://github.com/MateusMalves/terraform-plan-guard
+      - name: Guard the plan
+        id: guard
+        working-directory: infra
+        run: |
+          set +e
+          terraform-plan-guard check plan.json --policy policy.toml \
+            --format sarif --output guard.sarif
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          terraform-plan-guard check plan.json --policy policy.toml \
+            --format markdown --output guard.md
+          cat guard.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment the report on the PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --body-file infra/guard.md
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: infra/guard.sarif
+      - name: Fail when the guard fails
+        if: steps.guard.outputs.exit_code != '0'
+        run: |
+          echo "terraform-plan-guard blocked this plan (see PR comment)."
+          exit 1

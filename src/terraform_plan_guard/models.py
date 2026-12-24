@@ -100,6 +100,23 @@ class ResourceChange:
             return self.before.get(key, default)
         return default
 
+    def unknown_attr(self, key: str) -> bool:
+        """True when after_unknown marks the attribute (or a part of it)
+        as computed/unknown at plan time.  Unknown is never "safe"."""
+        if not isinstance(self.after_unknown, dict):
+            return False
+        return _contains_unknown(self.after_unknown.get(key))
+
+
+def _contains_unknown(value: Any) -> bool:
+    if value is True:
+        return True
+    if isinstance(value, dict):
+        return any(_contains_unknown(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_contains_unknown(v) for v in value)
+    return False
+
 
 @dataclass
 class Plan:

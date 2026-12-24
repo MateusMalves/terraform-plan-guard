@@ -9,3 +9,5 @@ build/
 .terraform/
 *.tfplan
 plan.json
+.tf-plugin-cache/
+*.tfstate.backup
